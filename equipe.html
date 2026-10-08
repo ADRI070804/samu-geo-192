@@ -17,7 +17,7 @@ p{font-size:17px;line-height:1.45}
 .recurso{background:#eceff1;border:2px solid #37474f;color:#263238;margin-bottom:16px}
 button:disabled{opacity:.65;cursor:default}
 button,.route{width:100%;min-height:62px;border:0;border-radius:14px;font-size:19px;font-weight:800;padding:12px;cursor:pointer;text-decoration:none;display:flex;align-items:center;justify-content:center;text-align:center}
-#start{background:#c8102e;color:#fff}
+#start{margin-top:18px;background:#c8102e;color:#fff}
 #stop{background:#e9ecef;color:#111;margin-top:12px;display:none}
 .status{margin-top:18px;padding:14px;border-radius:12px;background:#f5f5f5;font-size:16px;line-height:1.45}
 .ok{background:#e8f5e9}
@@ -47,6 +47,17 @@ button,.route{width:100%;min-height:62px;border:0;border-radius:14px;font-size:1
 <div id="recurso" class="box recurso"></div>
 <div id="air" class="air" style="display:none"></div>
 
+<section id="incident" class="dest" style="display:block" aria-labelledby="incidentTitle">
+  <div id="incidentTitle" class="dest-title">Ir até a ocorrência</div>
+  <div id="incidentName" class="dest-name">Consultando o local da ocorrência…</div>
+  <div id="incidentReference" class="nav-note"></div>
+  <div class="route-grid">
+    <a id="sceneMaps" class="route disabled" aria-disabled="true" tabindex="-1" target="_blank" rel="noopener noreferrer">GOOGLE MAPS · OCORRÊNCIA</a>
+    <a id="sceneWaze" class="route disabled" aria-disabled="true" tabindex="-1" target="_blank" rel="noopener noreferrer">WAZE · OCORRÊNCIA</a>
+  </div>
+  <div id="sceneNote" class="nav-note" aria-live="polite">Aguarde a confirmação da Central.</div>
+</section>
+
 <p id="instructions">Abra este link no início do deslocamento e mantenha esta página aberta. O GPS ficará vinculado somente a este recurso.</p>
 <p class="small"><b>Android e iPhone:</b> abra no navegador do celular e permita a localização. Mantenha esta página aberta e a tela ligada. Se o link aberto no WhatsApp não funcionar, use “Abrir no navegador”.</p>
 
@@ -57,15 +68,15 @@ button,.route{width:100%;min-height:62px;border:0;border-radius:14px;font-size:1
   <div class="dest-title">Destino definido pela Regulação</div>
   <div id="destName" class="dest-name">Aguardando destino</div>
   <div class="route-grid">
-  <a id="routeMaps" class="route disabled" href="#" target="_blank" rel="noopener">ABRIR ROTA NO MAPA</a>
-  <a id="routeWaze" class="route disabled" href="#" target="_blank" rel="noopener">WAZE</a>
+  <a id="routeMaps" class="route disabled" href="#" target="_blank" rel="noopener">GOOGLE MAPS · DESTINO</a>
+  <a id="routeWaze" class="route disabled" href="#" target="_blank" rel="noopener">WAZE · DESTINO</a>
 </div>
   <div id="navNote" class="nav-note">Aguardando coordenadas do destino.</div>
 </div>
 
 <div id="signal" class="signal neutral">⚪ Aguardando rastreamento</div>
 <div id="status" class="status">Aguardando início.</div>
-<p class="small">Este link é individual. Outro recurso da mesma ficha deve usar o próprio link.</p>
+<p class="small">Este link é individual. Outro recurso da mesma ficha deve usar o próprio link. · Navegação V15.64</p>
 </div></div>
 
 <script>
@@ -351,8 +362,37 @@ function end(){
   return stopRequest;
 }
 
+// V15.64: navegação da cena e do hospital permanecem independentes.
+function sceneLink(el,href){
+  el.classList.toggle('disabled',!href);
+  el.setAttribute('aria-disabled',href?'false':'true');
+  el.tabIndex=href?0:-1;
+  if(href)el.href=href;else el.removeAttribute('href');
+}
+function updateIncident(data){
+  const name=document.getElementById('incidentName'),ref=document.getElementById('incidentReference');
+  const note=document.getElementById('sceneNote'),maps=document.getElementById('sceneMaps'),waze=document.getElementById('sceneWaze');
+  sceneLink(maps,'');sceneLink(waze,'');ref.textContent='';
+  if(!data||!data.ok){name.textContent='Local não confirmado';note.textContent='Não foi possível confirmar o local com a Central. Aguarde uma nova consulta.';return;}
+  if(data.closed){name.textContent='Ocorrência ou recurso encerrado';note.textContent='Navegação encerrada para este recurso.';return;}
+  const scene=data.incident||{};
+  const lat=scene.lat===null||scene.lat===''?NaN:Number(scene.lat),lng=scene.lng===null||scene.lng===''?NaN:Number(scene.lng);
+  const gps=scene.hasCoordinates===true&&Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180&&!(lat===0&&lng===0);
+  const address=String(scene.address||'').trim();
+  const target=gps?lat+','+lng:scene.source==='ADDRESS'?address:'';
+  name.textContent=address||(gps?'Localização da ocorrência recebida':'Aguardando localização da ocorrência');
+  ref.textContent=scene.reference?'Referência: '+scene.reference:'';
+  if(tipo==='ASA ROTATIVA'||tipo==='ASA FIXA'){
+    note.textContent=gps?'Coordenadas da ocorrência: '+lat+', '+lng+'. Utilize o procedimento de navegação aérea da equipe.':'Confirme o local e as coordenadas com a Central.';return;
+  }
+  if(!target){note.textContent='A Central precisa receber o GPS do solicitante ou cadastrar logradouro e município. O destino hospitalar pode ser definido depois.';return;}
+  sceneLink(maps,'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(target)+'&travelmode=driving&dir_action=navigate');
+  sceneLink(waze,'https://www.waze.com/ul?'+(gps?'ll=':'q=')+encodeURIComponent(target)+'&navigate=yes');
+  note.textContent=gps?'Rota para a localização da ocorrência recebida pela Central.':'Busca pelo endereço cadastrado. Confira o ponto no mapa antes de iniciar a rota.';
+}
 function updateDestination(data){
   updateSignal(data);
+  updateIncident(data);
 
   if(!data||!data.ok){
     return;
@@ -447,7 +487,7 @@ function pollNavigation(){
       if(run===runId&&seq>=navApplied){
         navApplied=seq;
         if(data)updateDestination(data);
-        else if(stopState==='idle')showSignal('🟠 Sem resposta da Central','warn');
+        else {updateIncident(null);if(stopState==='idle')showSignal('🟠 Sem resposta da Central','warn');}
       }
       resolve(run===runId?data:null);
     }
@@ -483,3 +523,5 @@ navTimer=setInterval(pollNavigation,20000);
 </script>
 </body>
 </html>
+
+
